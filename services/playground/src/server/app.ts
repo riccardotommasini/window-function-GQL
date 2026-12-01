@@ -4,6 +4,7 @@ import { backends } from "../shared/examples";
 import { parseWindowQuery, PlaygroundParseError } from "../shared/parser";
 import type { ApiErrorResponse, BackendId, ParseRequest, RunRequest } from "../shared/types";
 import { getNeo4jDriver } from "./neo4jClient";
+import { cypherBackend } from "./backends/cypherBackend";
 import { apocBackend } from "./backends/apocBackend";
 import { sqliteBackend } from "./backends/sqliteBackend";
 import type { BackendAdapter } from "./backends/types";
@@ -12,6 +13,7 @@ import { loadExamples } from "./exampleCatalog";
 
 const backendAdapters: Record<BackendId, BackendAdapter> = {
   apoc: apocBackend,
+  cypher: cypherBackend,
   "neo4j-sqlite": sqliteBackend
 };
 
@@ -55,14 +57,18 @@ export function createApp(options: CreateAppOptions = {}) {
       const body = request.body as Partial<RunRequest>;
       const query = readQuery(request);
       const backendId = body.backendId;
-      if (backendId !== "apoc" && backendId !== "neo4j-sqlite") {
+      if (backendId !== "apoc" && backendId !== "neo4j-sqlite" && backendId !== "cypher") {
         throw new PlaygroundParseError("Unknown backend selected.");
       }
 
       const includePartitionId = backendId === "apoc" && readIncludePartitionId(body);
       const parsed = parseWindowQuery(query, { includePartitionId });
       if (parsed.kind === "path-window" && backendId === "neo4j-sqlite") {
-        throw new PlaygroundParseError("Path-element windows are supported by the APOC backend only.");
+        throw new PlaygroundParseError("Path-element windows require the APOC or Cypher backend.");
+      }
+
+      if (backendId === "cypher" && !parsed.cypherQuery) {
+        throw new PlaygroundParseError(parsed.cypherDiagnostics?.join(" ") || "No plain Cypher rewrite is available.");
       }
 
       const result = await adapters[backendId].run(parsed, { driver: options.driver ?? getNeo4jDriver() });

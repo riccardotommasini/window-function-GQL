@@ -54,7 +54,7 @@ function normalizeExample(record: RawExampleRecord, index: number, seenIds: Set<
 function readBackends(value: unknown, index: number): BackendId[] {
   const backends = readStringList(value, "supportedBackends", index);
   for (const backend of backends) {
-    if (backend !== "apoc" && backend !== "neo4j-sqlite") {
+    if (backend !== "apoc" && backend !== "neo4j-sqlite" && backend !== "cypher") {
       throw new Error(`Example at index ${index} has unknown backend "${backend}".`);
     }
   }

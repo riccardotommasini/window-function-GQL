@@ -1,5 +1,10 @@
 export const backends = [
   {
+    id: "cypher",
+    label: "Cypher",
+    description: "Executes a plain Cypher rewrite using lists and reductions, without custom procedures."
+  },
+  {
     id: "apoc",
     label: "APOC",
     description: "Rewrites row-window syntax to apoc.window.runRows and executes in Neo4j."

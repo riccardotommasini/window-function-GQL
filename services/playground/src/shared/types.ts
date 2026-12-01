@@ -1,4 +1,4 @@
-export type BackendId = "apoc" | "neo4j-sqlite";
+export type BackendId = "apoc" | "neo4j-sqlite" | "cypher";
 
 export interface BackendInfo {
   id: BackendId;
@@ -104,6 +104,8 @@ export interface RowWindowParseResult {
   visibleColumns: string[];
   sourceQuery: string;
   apocQuery: string;
+  cypherQuery?: string;
+  cypherDiagnostics?: string[];
   sqliteSql: string;
   spec: WindowSpecLiteral;
   diagnostics: string[];
@@ -119,6 +121,7 @@ export interface PathSpecLiteral {
   elements: "EDGES" | "NODES";
   elementAlias: string;
   positionAlias: string;
+  sourceAlias?: string;
   project: PathProjectionSpec[];
 }
 
@@ -144,6 +147,8 @@ export interface PathWindowParseResult {
   visibleColumns: string[];
   sourceQuery: string;
   apocQuery: string;
+  cypherQuery?: string;
+  cypherDiagnostics?: string[];
   pathSpec: PathSpecLiteral;
   spec: WindowSpecLiteral;
   diagnostics: string[];
@@ -166,7 +171,7 @@ export interface RunRequest {
   includePartitionId?: boolean;
 }
 
-export type ExecutionTimingMeasurement = "estimated-apoc" | "measured-sqlite";
+export type ExecutionTimingMeasurement = "estimated-apoc" | "measured-sqlite" | "estimated-cypher";
 
 export interface ExecutionTiming {
   sourceQueryMs: number;

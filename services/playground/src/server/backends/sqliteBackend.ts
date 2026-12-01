@@ -15,7 +15,7 @@ type SqlValue = string | number | Uint8Array | null;
 export const sqliteBackend: BackendAdapter = {
   async run(parsed, context) {
     if (parsed.kind !== "row-window") {
-      throw new Error("Path-element windows are supported by the APOC backend only.");
+      throw new Error("Path-element windows require the APOC or Cypher backend.");
     }
 
     assertSqliteCompatible(parsed.spec);

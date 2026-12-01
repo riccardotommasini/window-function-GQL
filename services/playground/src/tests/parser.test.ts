@@ -58,7 +58,7 @@ describe("parseWindowQuery", () => {
   });
 
   test("parses path-window syntax and rewrites to runPathRows", () => {
-    const parsed = parseWindowQuery(examples.at(-1)!.query);
+    const parsed = parseWindowQuery(examples.find((example) => example.id === "path-element-edges")!.query);
 
     expect(parsed.kind).toBe("path-window");
     if (parsed.kind !== "path-window") {
@@ -78,7 +78,7 @@ describe("parseWindowQuery", () => {
       function: "sum",
       input: "amount",
       as: "cumulativeDistance",
-      partitionBy: ["p"],
+      partitionBy: ["__gw_source"],
       orderBy: [{ column: "position", direction: "ASC" }]
     });
     expect(parsed.apocQuery).toContain("CALL apoc.window.runPathRows");

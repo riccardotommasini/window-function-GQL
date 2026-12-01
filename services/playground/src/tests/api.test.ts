@@ -2,11 +2,40 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createApp } from "../server/app";
 import type { BackendAdapter } from "../server/backends/types";
 
 describe("playground API", () => {
+  test("executes the plain Cypher rewrite without window procedures", async () => {
+    const run = vi.fn(async () => ({ records: [{ toObject: () => ({ total: 5 }) }] }));
+    const close = vi.fn(async () => {});
+    const app = createApp({ driver: { session: () => ({ run, close }) } as never });
+    const response = await request(app).post("/api/run").send({
+      backendId: "cypher", includePartitionId: true,
+      query: "UNWIND [2,3] AS x RETURN sum(x) OVER () AS total"
+    }).expect(200);
+    expect(response.body.backendId).toBe("cypher");
+    expect(response.body.rewrite).toContain("reduce(");
+    expect(response.body.rewrite).not.toContain("apoc.window");
+    expect(response.body.columns).toEqual(["total"]);
+    expect(response.body.rows).toEqual([{ total: 5 }]);
+    expect(response.body.timing.measurement).toBe("estimated-cypher");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  test("does not execute a Cypher rewrite with an unsupported offset", async () => {
+    const session = vi.fn();
+    const app = createApp({ driver: { session } as never });
+    const response = await request(app).post("/api/run").send({
+      backendId: "cypher",
+      query: "MATCH (a) RETURN sum(a.x) OVER (ORDER BY a.y RANGE BETWEEN $offset PRECEDING AND CURRENT ROW) AS total"
+    }).expect(400);
+    expect(response.body.error).toContain("literal");
+    expect(session).not.toHaveBeenCalled();
+  });
+
   test("returns examples and backends", async () => {
     const app = createApp();
 
@@ -15,7 +44,20 @@ describe("playground API", () => {
 
     expect(examplesResponse.body.examples.length).toBeGreaterThan(0);
     expect(examplesResponse.body.examples[0].databaseId).toBe("gwl-demo/accounts-transfers");
+    const bloombergExamples = examplesResponse.body.examples.filter((example: { id: string }) =>
+      example.id.startsWith("bloomberg-")
+    );
+    expect(bloombergExamples.map((example: { id: string }) => example.id)).toEqual([
+      "bloomberg-ownership-exposure",
+      "bloomberg-revenue-exposure",
+      "bloomberg-supply-chain-exposure",
+      "bloomberg-transport-delay"
+    ]);
+    for (const example of bloombergExamples) {
+      expect(example.supportedBackends).toEqual(["apoc", "cypher"]);
+    }
     expect(backendsResponse.body.backends.map((backend: { id: string }) => backend.id)).toEqual([
+      "cypher",
       "apoc",
       "neo4j-sqlite"
     ]);
@@ -132,7 +174,7 @@ function buildExamplesYaml(id: string, title: string, database: string) {
 RETURN a.name AS source,
        position(e) AS position,
        e.amount AS amount,
-       sum(e.amount) OVER PATH p EDGES AS e (
+       sum(e.amount) OVER EDGES e ALONG PATH p (
   PARTITION BY p
   ORDER BY position(e)
   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
@@ -189,7 +231,7 @@ ORDER BY source`
       .send({
         backendId: "neo4j-sqlite",
         query: `MATCH p = (a:Account)-[:TRANSFER*]->(b:Account)
-RETURN sum(e.amount) OVER PATH p EDGES AS e (
+RETURN sum(e.amount) OVER EDGES e ALONG PATH p (
   PARTITION BY p
   ORDER BY position(e)
   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
@@ -197,6 +239,6 @@ RETURN sum(e.amount) OVER PATH p EDGES AS e (
       })
       .expect(400);
 
-    expect(response.body.error).toContain("APOC backend only");
+    expect(response.body.error).toContain("APOC or Cypher backend");
   });
 });

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parse } from "yaml";
 import type { BackendId, PlaygroundExample } from "../shared/types";
 
@@ -19,18 +19,37 @@ export function getExamplesPath() {
 }
 
 export function loadExamples(filePath = getExamplesPath()): PlaygroundExample[] {
-  const raw = parse(readFileSync(filePath, "utf8")) as { examples?: unknown } | null;
-  if (!raw || !Array.isArray(raw.examples)) {
-    throw new Error(`Examples YAML must contain an "examples" list: ${filePath}`);
+  const root = readCatalog(filePath);
+  const catalogs = root.catalogs === undefined ? [] : root.catalogs;
+  if (!Array.isArray(catalogs) || catalogs.some((path) => typeof path !== "string" || path.trim() === "")) {
+    throw new Error(`Catalogs must be a list of non-empty file paths: ${filePath}`);
+  }
+
+  const records = [...root.examples];
+  for (const catalog of catalogs) {
+    const catalogPath = resolve(dirname(filePath), catalog);
+    const domain = readCatalog(catalogPath);
+    if (domain.catalogs !== undefined) {
+      throw new Error(`Only the root catalog may include other catalogs: ${catalogPath}`);
+    }
+    records.push(...domain.examples);
   }
 
   const seenIds = new Set<string>();
-  return raw.examples.map((record, index) => {
+  return records.map((record, index) => {
     if (!isRecord(record)) {
       throw new Error(`Example at index ${index} must be a map.`);
     }
     return normalizeExample(record, index, seenIds);
   });
+}
+
+function readCatalog(filePath: string) {
+  const raw = parse(readFileSync(filePath, "utf8")) as { examples?: unknown; catalogs?: unknown } | null;
+  if (!raw || !Array.isArray(raw.examples)) {
+    throw new Error(`Examples YAML must contain an "examples" list: ${filePath}`);
+  }
+  return { examples: raw.examples, catalogs: raw.catalogs };
 }
 
 function normalizeExample(record: RawExampleRecord, index: number, seenIds: Set<string>): PlaygroundExample {

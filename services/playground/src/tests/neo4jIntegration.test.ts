@@ -12,7 +12,7 @@ const examples = loadExamples();
 
 describe("local Neo4j integration", () => {
   test(
-    "runs Bloomberg catalog examples after repeatable sample-data loading",
+    "runs domain catalog examples after repeatable sample-data loading",
     async (context) => {
       const uri = process.env.NEO4J_URI ?? "bolt://localhost:7687";
       const user = process.env.NEO4J_USER;
@@ -30,23 +30,25 @@ describe("local Neo4j integration", () => {
       }
 
       try {
-        const seed = readFileSync(resolve("../neo4j/examples/03-bloomberg-data.cypher"), "utf8");
         const session = driver.session();
         try {
-          await session.run(seed);
-          await session.run(seed);
+          for (const file of ["03-ownership-data.cypher", "04-supply-chain-data.cypher", "05-transport-data.cypher"]) {
+            const seed = readFileSync(resolve("../neo4j/examples", file), "utf8");
+            await session.run(seed);
+            await session.run(seed);
+          }
         } finally {
           await session.close();
         }
 
         const app = createApp({ driver });
         const catalog = await request(app).get("/api/examples").expect(200);
-        const bloombergExamples = catalog.body.examples.filter((example: { id: string }) =>
-          example.id.startsWith("bloomberg-")
+        const domainExamples = catalog.body.examples.filter((example: { id: string }) =>
+          ["ownership-exposure", "revenue-exposure", "supply-chain-exposure", "transport-delay"].includes(example.id)
         );
-        expect(bloombergExamples).toHaveLength(4);
+        expect(domainExamples).toHaveLength(4);
         const results = new Map<string, Array<Record<string, unknown>>>();
-        for (const example of bloombergExamples) {
+        for (const example of domainExamples) {
           const response = await request(app)
             .post("/api/run")
             .send({ query: example.query, backendId: "apoc" })
@@ -54,18 +56,18 @@ describe("local Neo4j integration", () => {
           results.set(example.id, response.body.rows);
         }
 
-        const ownership = results.get("bloomberg-ownership-exposure")!;
+        const ownership = results.get("ownership-exposure")!;
         expect(ownership.map((row) => row.position)).toEqual([0, 1]);
         expect(Math.exp(Number(ownership[0].logOwnership))).toBeCloseTo(0.15, 12);
         expect(Math.exp(Number(ownership[1].logOwnership))).toBeCloseTo(0.045, 12);
 
-        const revenue = results.get("bloomberg-revenue-exposure")!;
+        const revenue = results.get("revenue-exposure")!;
         expect(revenue).toHaveLength(2);
         const revenueUsd = revenue.map((row) => Number(row.baseRevenueUsd) * Math.exp(Number(row.logRevenueExposure)));
         expect(revenueUsd[0]).toBeCloseTo(20_000_000);
         expect(revenueUsd[1]).toBeCloseTo(8_000_000);
 
-        const supply = results.get("bloomberg-supply-chain-exposure")!;
+        const supply = results.get("supply-chain-exposure")!;
         expect(supply.map((row) => [row.asOf, row.position])).toEqual([
           ["2026-10-01", 0], ["2026-10-01", 1], ["2026-10-15", 0], ["2026-10-15", 1]
         ]);
@@ -73,7 +75,7 @@ describe("local Neo4j integration", () => {
           expect(Math.exp(Number(supply[index].logImpact))).toBeCloseTo(expectedImpact, 12);
         }
 
-        const transport = results.get("bloomberg-transport-delay")!;
+        const transport = results.get("transport-delay")!;
         expect(transport.map((row) => row.mode)).toEqual(["ship", "truck", "truck"]);
         expect(transport.map((row) => row.introducedDelayMinutes)).toEqual([240, 270, 270]);
         expect(transport.map((row) => row.slackMinutes)).toEqual([0, 180, 60]);

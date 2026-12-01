@@ -33,6 +33,7 @@ services:
     volumes:
       - ./services/neo4j/examples:/neo4j/examples:ro
       - ./services/playground/examples.yaml:/app/examples.yaml:ro
+      - ./services/playground/examples:/app/examples:ro
     depends_on:
       neo:
         condition: service_healthy

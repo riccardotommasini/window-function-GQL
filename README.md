@@ -90,9 +90,9 @@ before using the updated `matchnum` examples against an existing deployment.
 ## Design Notes
 
 - [Graph analytics and window-function expressivity](docs/ANALYTICS_EXPRESSIVITY.md) explains which analytics were already expressible with graph matching and aggregation, what window functions add, and why iterative algorithms still need an outer control mechanism.
-- [Bloomberg use cases for path windows](docs/BLOOMBERG_USE_CASES.md) develops sanctions exposure, supply-chain failure risk, and transport-delay propagation, with sample data, GQL-like queries, and a distinction between current support and proposed extensions.
+- [Domain use cases for path windows](docs/DOMAIN_USE_CASES.md) links the ownership, supply-chain, and transport catalogs, datasets, and explanations, with a shared execution contract and support matrix.
 
-## Run the Bloomberg Playground Examples
+## Run the Domain Playground Examples
 
 Start or rebuild the local services:
 
@@ -100,17 +100,32 @@ Start or rebuild the local services:
 docker compose up -d --build
 ```
 
-Open the [playground](http://localhost:5174), click **Reload**, and select one of
-the four **Bloomberg:** queries: ownership exposure, revenue exposure,
-supply-chain exposure over time, or transport delay accumulation. They support
+Open the [playground](http://localhost:5174), click **Reload**, and select an
+**Ownership**, **Supply chain**, or **Transport** query. The four path examples
+cover economic ownership, revenue attribution, supply-chain exposure over time,
+and transport delay accumulation. They support
 the **APOC** and **Cypher** backends. Ownership, revenue, and supply-chain results return logarithms;
 the example descriptions explain how to convert them to exposure values.
 
-Neo4j startup automatically loads the repeatable sample data in
-[03-bloomberg-data.cypher](services/neo4j/examples/03-bloomberg-data.cypher).
-For an existing external Neo4j instance, execute that file once with Cypher Shell
-or Neo4j Browser before running the queries. Reloading the catalog updates
-queries only; it does not load database data.
+| Domain | Query catalog | Repeatable seed | Explanation |
+| --- | --- | --- | --- |
+| Ownership and revenue | [ownership.yaml](services/playground/examples/ownership.yaml) | [03-ownership-data.cypher](services/neo4j/examples/03-ownership-data.cypher) | [Ownership exposure](docs/OWNERSHIP_EXPOSURE.md) |
+| Supply chain | [supply-chain.yaml](services/playground/examples/supply-chain.yaml) | [04-supply-chain-data.cypher](services/neo4j/examples/04-supply-chain-data.cypher) | [Supply-chain exposure](docs/SUPPLY_CHAIN_EXPOSURE.md) |
+| Transport | [transport.yaml](services/playground/examples/transport.yaml) | [05-transport-data.cypher](services/neo4j/examples/05-transport-data.cypher) | [Transport delay](docs/TRANSPORT_DELAY.md) |
+
+Neo4j startup loads all three seeds. For an external instance, execute the
+relevant seed with Cypher Shell or Neo4j Browser before running its queries.
+The seeds create `Company` and `TransportStop` nodes with `OWNS`, `REVENUE_FROM`,
+`SUPPLIES`, and `TRANSPORT_LEG` relationships. Existing installations must load
+these seeds when upgrading to the domain schemas; unrelated data is preserved.
+Reloading the catalog updates queries only; it does not load database data.
+
+The root [examples.yaml](services/playground/examples.yaml) contains the core
+window examples and an ordered `catalogs` list of domain YAML files. Paths are
+relative to that root file. Each domain file contains an `examples` list and
+does not include other catalogs. IDs must be unique across the full catalog.
+`PLAYGROUND_EXAMPLES_FILE` still accepts a standalone YAML file with an
+`examples` list. **Reload** re-reads both the root file and its domain catalogs.
 
 ## Build
 

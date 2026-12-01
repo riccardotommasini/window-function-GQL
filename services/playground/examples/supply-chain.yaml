@@ -1,0 +1,44 @@
+# Synthetic supply-chain queries; seed data is loaded separately by Neo4j.
+examples:
+  - id: supply-chain-exposure
+    title: "Supply chain: Exposure over time"
+    database: gwl-demo/supply-chain
+    description: >-
+      Synthetic complete supplier failure at two snapshots. exp(logImpact) gives
+      [80%, 40%] on October 1 and [80%, 60%] on October 15, under a linear dependency model.
+    supportedBackends:
+      - apoc
+      - cypher
+    tags:
+      - supply chain
+      - temporal
+      - ALONG PATH
+    query: |
+      UNWIND [date('2026-10-01'), date('2026-10-15')] AS asOf
+      MATCH p = (supplier:Company {id: 'SUPPLIER'})-[:SUPPLIES*1..4]->(customer:Company {id: 'RETAILER'})
+      WHERE all(rel IN relationships(p) WHERE rel.asOf = asOf)
+      RETURN p,
+             asOf,
+             supplier.id AS source,
+             customer.id AS target,
+             position(e) AS position,
+             e.dependency AS dependency,
+             sum(e.logDependency) OVER EDGES e ALONG PATH p (
+               PARTITION BY matchnum(e), asOf
+               ORDER BY position(e)
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+             ) AS logImpact
+      ORDER BY asOf, position
+
+  - id: supply-binding-rank
+    title: Direct supplier ranks per snapshot
+    database: gwl-demo/supply-chain
+    description: A binding window ranks direct dependencies separately for each customer and snapshot.
+    supportedBackends: [apoc, cypher, neo4j-sqlite]
+    tags: [supply chain, bindings, rank]
+    query: |
+      MATCH (supplier:Company)-[s:SUPPLIES]->(customer:Company)
+      RETURN s.asOf AS asOf, supplier.id AS supplier, customer.id AS customer,
+             s.dependency AS dependency,
+             rank() OVER (PARTITION BY customer, s.asOf ORDER BY s.dependency DESC) AS dependencyRank
+      ORDER BY asOf, customer, dependencyRank, supplier

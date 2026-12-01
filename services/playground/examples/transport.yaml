@@ -1,0 +1,29 @@
+# Synthetic transport queries; seed data is loaded separately by Neo4j.
+examples:
+  - id: transport-delay
+    title: "Transport: Delay accumulation"
+    database: gwl-demo/transport
+    description: >-
+      Synthetic ship-to-truck itinerary. Newly introduced delay accumulates to
+      240, 270, and 270 minutes. Slack is shown for context; buffer recovery is not applied by this sum.
+    supportedBackends:
+      - apoc
+      - cypher
+    tags:
+      - transport
+      - delay
+      - ALONG PATH
+    query: |
+      MATCH p = (origin:TransportStop {id: 'JOURNEY-1-0'})-[:TRANSPORT_LEG*1..8]->(destination:TransportStop {id: 'JOURNEY-1-3'})
+      WHERE all(rel IN relationships(p) WHERE rel.journey = 'JOURNEY-1')
+      RETURN p,
+             position(e) AS position,
+             e.mode AS mode,
+             e.newDelayMinutes AS newDelayMinutes,
+             e.slackMinutes AS slackMinutes,
+             sum(e.newDelayMinutes) OVER EDGES e ALONG PATH p (
+               PARTITION BY matchnum(e)
+               ORDER BY position(e)
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+             ) AS introducedDelayMinutes
+      ORDER BY position

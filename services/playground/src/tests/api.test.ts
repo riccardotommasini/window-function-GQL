@@ -44,16 +44,16 @@ describe("playground API", () => {
 
     expect(examplesResponse.body.examples.length).toBeGreaterThan(0);
     expect(examplesResponse.body.examples[0].databaseId).toBe("gwl-demo/accounts-transfers");
-    const bloombergExamples = examplesResponse.body.examples.filter((example: { id: string }) =>
-      example.id.startsWith("bloomberg-")
+    const domainExamples = examplesResponse.body.examples.filter((example: { id: string }) =>
+      ["ownership-exposure", "revenue-exposure", "supply-chain-exposure", "transport-delay"].includes(example.id)
     );
-    expect(bloombergExamples.map((example: { id: string }) => example.id)).toEqual([
-      "bloomberg-ownership-exposure",
-      "bloomberg-revenue-exposure",
-      "bloomberg-supply-chain-exposure",
-      "bloomberg-transport-delay"
+    expect(domainExamples.map((example: { id: string }) => example.id)).toEqual([
+      "ownership-exposure",
+      "revenue-exposure",
+      "supply-chain-exposure",
+      "transport-delay"
     ]);
-    for (const example of bloombergExamples) {
+    for (const example of domainExamples) {
       expect(example.supportedBackends).toEqual(["apoc", "cypher"]);
     }
     expect(backendsResponse.body.backends.map((backend: { id: string }) => backend.id)).toEqual([

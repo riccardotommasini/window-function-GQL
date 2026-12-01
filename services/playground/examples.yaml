@@ -1,5 +1,9 @@
-# Add playground queries here. The app re-reads this file when Reload is clicked.
-# The database field is metadata for the preloaded dataset; the playground does not seed data from this file.
+# Core window examples and domain catalogs, re-read when Reload is clicked.
+# Catalog paths are relative to this file; database names describe preloaded datasets.
+catalogs:
+  - examples/ownership.yaml
+  - examples/supply-chain.yaml
+  - examples/transport.yaml
 examples:
   - id: rank-source-node
     title: Rank by source account node
@@ -257,122 +261,6 @@ examples:
              ) AS cumulativeDistance
       ORDER BY source, target, pathKey, position
 
-  - id: bloomberg-ownership-exposure
-    title: "Bloomberg: Ownership exposure"
-    database: gwl-demo/bloomberg-ownership
-    description: >-
-      Synthetic ownership chain using stored natural logs. exp(logOwnership) gives
-      15% and 4.5% economic interest at successive hops; this is not a sanctions violation determination.
-    supportedBackends:
-      - apoc
-      - cypher
-    tags:
-      - Bloomberg
-      - ownership
-      - ALONG PATH
-    query: |
-      MATCH p = (root:BBCompany {id: 'BB-A'})-[:BB_OWNS*1..4]->(target:BBCompany)
-      WHERE target.screeningFlag = true
-      RETURN p,
-             root.id AS source,
-             target.id AS target,
-             position(e) AS position,
-             e.share AS directShare,
-             sum(e.logShare) OVER EDGES e ALONG PATH p (
-               PARTITION BY matchnum(e)
-               ORDER BY position(e)
-               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-             ) AS logOwnership
-      ORDER BY source, target, position
-
-  - id: bloomberg-revenue-exposure
-    title: "Bloomberg: Revenue exposure"
-    database: gwl-demo/bloomberg-revenue
-    description: >-
-      Synthetic proportional revenue attribution. baseRevenueUsd * exp(logRevenueExposure)
-      gives USD 20 million and USD 8 million at successive hops; only the final prefix reaches the screened company.
-    supportedBackends:
-      - apoc
-      - cypher
-    tags:
-      - Bloomberg
-      - revenue
-      - ALONG PATH
-    query: |
-      MATCH p = (root:BBCompany {id: 'BB-A'})-[:BB_REVENUE_FROM*1..4]->(target:BBCompany)
-      WHERE target.screeningFlag = true
-      RETURN p,
-             root.id AS source,
-             root.revenueUsd AS baseRevenueUsd,
-             position(e) AS position,
-             e.revenueShare AS directRevenueShare,
-             sum(e.logRevenueShare) OVER EDGES e ALONG PATH p (
-               PARTITION BY matchnum(e)
-               ORDER BY position(e)
-               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-             ) AS logRevenueExposure
-      ORDER BY source, position
-
-  - id: bloomberg-supply-chain-exposure
-    title: "Bloomberg: Supply-chain exposure over time"
-    database: gwl-demo/bloomberg-supply-chain
-    description: >-
-      Synthetic complete supplier failure at two snapshots. exp(logImpact) gives
-      [80%, 40%] on October 1 and [80%, 60%] on October 15, under a linear dependency model.
-    supportedBackends:
-      - apoc
-      - cypher
-    tags:
-      - Bloomberg
-      - supply chain
-      - temporal
-      - ALONG PATH
-    query: |
-      UNWIND [date('2026-10-01'), date('2026-10-15')] AS asOf
-      MATCH p = (supplier:BBCompany {id: 'BB-S'})-[:BB_SUPPLIES*1..4]->(customer:BBCompany {id: 'BB-R'})
-      WHERE all(rel IN relationships(p) WHERE rel.asOf = asOf)
-      RETURN p,
-             asOf,
-             supplier.id AS source,
-             customer.id AS target,
-             position(e) AS position,
-             e.dependency AS dependency,
-             sum(e.logDependency) OVER EDGES e ALONG PATH p (
-               PARTITION BY matchnum(e), asOf
-               ORDER BY position(e)
-               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-             ) AS logImpact
-      ORDER BY asOf, position
-
-  - id: bloomberg-transport-delay
-    title: "Bloomberg: Transport delay accumulation"
-    database: gwl-demo/bloomberg-transport
-    description: >-
-      Synthetic ship-to-truck itinerary. Newly introduced delay accumulates to
-      240, 270, and 270 minutes. Slack is shown for context; buffer recovery is not applied by this sum.
-    supportedBackends:
-      - apoc
-      - cypher
-    tags:
-      - Bloomberg
-      - transport
-      - delay
-      - ALONG PATH
-    query: |
-      MATCH p = (origin:BBStop {id: 'BB-J1-0'})-[:BB_LEG*1..8]->(destination:BBStop {id: 'BB-J1-3'})
-      WHERE all(rel IN relationships(p) WHERE rel.journey = 'BB-J1')
-      RETURN p,
-             position(e) AS position,
-             e.mode AS mode,
-             e.newDelayMinutes AS newDelayMinutes,
-             e.slackMinutes AS slackMinutes,
-             sum(e.newDelayMinutes) OVER EDGES e ALONG PATH p (
-               PARTITION BY matchnum(e)
-               ORDER BY position(e)
-               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-             ) AS introducedDelayMinutes
-      ORDER BY position
-
   - id: path-element-nodes
     title: Path-element cumulative nodes
     database: gwl-demo/path-elements
@@ -387,29 +275,3 @@ examples:
                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
              ) AS cumulativeScore
       ORDER BY account, position
-
-  - id: ownership-binding-rank
-    title: Direct ownership ranks
-    database: gwl-demo/bloomberg-ownership
-    description: A binding window ranks direct owners of each flagged company while retaining the ownership relationships.
-    supportedBackends: [apoc, cypher, neo4j-sqlite]
-    tags: [ownership, bindings, rank]
-    query: |
-      MATCH (owner:BBCompany)-[o:BB_OWNS]->(target:BBCompany)
-      WHERE target.screeningFlag = true
-      RETURN owner.id AS owner, target.id AS target, o.share AS share,
-             rank() OVER (PARTITION BY target ORDER BY o.share DESC) AS ownershipRank
-      ORDER BY target, ownershipRank, owner
-
-  - id: supply-binding-rank
-    title: Direct supplier ranks per snapshot
-    database: gwl-demo/bloomberg-supply-chain
-    description: A binding window ranks direct dependencies separately for each customer and snapshot.
-    supportedBackends: [apoc, cypher, neo4j-sqlite]
-    tags: [supply chain, bindings, rank]
-    query: |
-      MATCH (supplier:BBCompany)-[s:BB_SUPPLIES]->(customer:BBCompany)
-      RETURN s.asOf AS asOf, supplier.id AS supplier, customer.id AS customer,
-             s.dependency AS dependency,
-             rank() OVER (PARTITION BY customer, s.asOf ORDER BY s.dependency DESC) AS dependencyRank
-      ORDER BY asOf, customer, dependencyRank, supplier

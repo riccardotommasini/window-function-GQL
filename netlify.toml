@@ -9,7 +9,7 @@ NODE_VERSION = "22"
 [functions]
 directory = "netlify/functions"
 node_bundler = "esbuild"
-included_files = ["examples.yaml", "node_modules/sql.js/dist/sql-wasm.wasm"]
+included_files = ["examples.yaml", "examples/*.yaml", "node_modules/sql.js/dist/sql-wasm.wasm"]
 
 [[redirects]]
 from = "/api/*"

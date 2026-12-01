@@ -1,0 +1,68 @@
+# Synthetic ownership queries; seed data is loaded separately by Neo4j.
+examples:
+  - id: ownership-exposure
+    title: "Ownership: Economic exposure"
+    database: gwl-demo/ownership
+    description: >-
+      Synthetic ownership chain using stored natural logs. exp(logOwnership) gives
+      15% and 4.5% economic interest at successive hops; this is not a sanctions violation determination.
+    supportedBackends:
+      - apoc
+      - cypher
+    tags:
+      - ownership
+      - ALONG PATH
+    query: |
+      MATCH p = (root:Company {id: 'COMPANY-A'})-[:OWNS*1..4]->(target:Company)
+      WHERE target.screeningFlag = true
+      RETURN p,
+             root.id AS source,
+             target.id AS target,
+             position(e) AS position,
+             e.share AS directShare,
+             sum(e.logShare) OVER EDGES e ALONG PATH p (
+               PARTITION BY matchnum(e)
+               ORDER BY position(e)
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+             ) AS logOwnership
+      ORDER BY source, target, position
+
+  - id: revenue-exposure
+    title: "Ownership: Revenue attribution"
+    database: gwl-demo/revenue
+    description: >-
+      Synthetic proportional revenue attribution. baseRevenueUsd * exp(logRevenueExposure)
+      gives USD 20 million and USD 8 million at successive hops; only the final prefix reaches the screened company.
+    supportedBackends:
+      - apoc
+      - cypher
+    tags:
+      - revenue
+      - ALONG PATH
+    query: |
+      MATCH p = (root:Company {id: 'COMPANY-A'})-[:REVENUE_FROM*1..4]->(target:Company)
+      WHERE target.screeningFlag = true
+      RETURN p,
+             root.id AS source,
+             root.revenueUsd AS baseRevenueUsd,
+             position(e) AS position,
+             e.revenueShare AS directRevenueShare,
+             sum(e.logRevenueShare) OVER EDGES e ALONG PATH p (
+               PARTITION BY matchnum(e)
+               ORDER BY position(e)
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+             ) AS logRevenueExposure
+      ORDER BY source, position
+
+  - id: ownership-binding-rank
+    title: Direct ownership ranks
+    database: gwl-demo/ownership
+    description: A binding window ranks direct owners of each flagged company while retaining the ownership relationships.
+    supportedBackends: [apoc, cypher, neo4j-sqlite]
+    tags: [ownership, bindings, rank]
+    query: |
+      MATCH (owner:Company)-[o:OWNS]->(target:Company)
+      WHERE target.screeningFlag = true
+      RETURN owner.id AS owner, target.id AS target, o.share AS share,
+             rank() OVER (PARTITION BY target ORDER BY o.share DESC) AS ownershipRank
+      ORDER BY target, ownershipRank, owner

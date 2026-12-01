@@ -26,9 +26,14 @@ class PlainCypherRewriteTest {
         neo4j = Neo4jBuilders.newInProcessBuilder().withDisabledServer()
                 .withConfig(BoltConnector.enabled, false)
                 .withProcedure(WindowFunctionProcedure.class).build();
-        for (String seed : List.of("01-example-data.cypher", "03-bloomberg-data.cypher")) {
-            for (String statement : Files.readString(java.nio.file.Path.of("examples", seed)).split(";")) {
-                if (!statement.isBlank()) neo4j.defaultDatabaseService().executeTransactionally(statement);
+        for (String seed : List.of("01-example-data.cypher", "03-ownership-data.cypher",
+                "04-supply-chain-data.cypher", "05-transport-data.cypher")) {
+            // Domain seeds must remain repeatable after splitting the datasets.
+            int loads = seed.equals("01-example-data.cypher") ? 1 : 2;
+            for (int load = 0; load < loads; load++) {
+                for (String statement : Files.readString(java.nio.file.Path.of("examples", seed)).split(";")) {
+                    if (!statement.isBlank()) neo4j.defaultDatabaseService().executeTransactionally(statement);
+                }
             }
         }
         neo4j.defaultDatabaseService().executeTransactionally("""
@@ -58,6 +63,30 @@ class PlainCypherRewriteTest {
                             if (name.equals("duplicate-path-value.native.cypher")) assertThat(totals(actual)).containsExactly(2.0, 4.0, 11.0, 18.0);
                             if (name.equals("nodes-path.native.cypher")) assertThat(totals(actual)).containsExactly(3.0, 8.0, 13.0);
                             if (name.equals("node-rank.native.cypher")) assertThat(totals(actual)).containsExactly(1.0, 1.0, 3.0);
+                            if (name.equals("ownership-exposure.native.cypher")) {
+                                assertThat(actual).hasSize(2);
+                                assertThat(actual.stream().map(row -> Math.exp(((Number) row.get("logOwnership")).doubleValue())))
+                                        .zipSatisfy(List.of(0.15, 0.045), (value, expectedValue) ->
+                                                assertThat(value).isCloseTo(expectedValue, org.assertj.core.data.Offset.offset(1e-12)));
+                            }
+                            if (name.equals("revenue-exposure.native.cypher")) {
+                                assertThat(actual).hasSize(2);
+                                assertThat(actual.stream().map(row -> ((Number) row.get("baseRevenueUsd")).doubleValue()
+                                                * Math.exp(((Number) row.get("logRevenueExposure")).doubleValue())))
+                                        .zipSatisfy(List.of(20_000_000.0, 8_000_000.0), (value, expectedValue) ->
+                                                assertThat(value).isCloseTo(expectedValue, org.assertj.core.data.Offset.offset(1e-6)));
+                            }
+                            if (name.equals("supply-chain-exposure.native.cypher")) {
+                                assertThat(actual).hasSize(4);
+                                assertThat(actual.stream().map(row -> Math.exp(((Number) row.get("logImpact")).doubleValue())))
+                                        .zipSatisfy(List.of(0.8, 0.4, 0.8, 0.6), (value, expectedValue) ->
+                                                assertThat(value).isCloseTo(expectedValue, org.assertj.core.data.Offset.offset(1e-12)));
+                            }
+                            if (name.equals("transport-delay.native.cypher")) {
+                                assertThat(actual).hasSize(3);
+                                assertThat(actual.stream().map(row -> ((Number) row.get("introducedDelayMinutes")).longValue()))
+                                        .containsExactly(240L, 270L, 270L);
+                            }
                         }
                     }));
         }

@@ -16,6 +16,7 @@ export interface SyntaxToken {
 }
 
 const gqlKeywords = new Set([
+  "ALONG",
   "AND",
   "AS",
   "ASC",
@@ -59,6 +60,7 @@ const gqlKeywords = new Set([
   "UNBOUNDED",
   "WHEN",
   "WHERE",
+  "UNWIND",
   "WITH"
 ]);
 
@@ -105,6 +107,7 @@ const functions = new Set([
   "duration",
   "head",
   "length",
+  "matchnum",
   "nodes",
   "position",
   "rank",

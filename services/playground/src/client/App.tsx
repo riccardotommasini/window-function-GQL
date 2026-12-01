@@ -133,37 +133,37 @@ export function App() {
     [examples, selectedExampleId]
   );
 
-  const backendSupport = selectedExample?.supportedBackends ?? ["apoc", "neo4j-sqlite"];
+  const backendSupport = selectedExample?.supportedBackends ?? ["apoc", "neo4j-sqlite", "cypher"];
   const selectedBackendIsSqlite = backendId === "neo4j-sqlite";
   const sqliteUnsupportedPath = selectedBackendIsSqlite && parseResult?.kind === "path-window";
-  const parsedRewrite =
-    parseResult?.kind === "row-window"
-      ? selectedBackendIsSqlite
-        ? parseResult.sourceQuery
-        : parseResult.apocQuery
-      : parseResult?.kind === "path-window"
-        ? selectedBackendIsSqlite
-          ? ""
-          : parseResult.apocQuery
-        : "";
+  const cypherUnsupported = backendId === "cypher" && Boolean(parseResult) && !parseResult?.cypherQuery;
+  const parsedRewrite = backendId === "cypher"
+    ? (parseResult?.cypherQuery ?? "")
+    : sqliteUnsupportedPath
+      ? ""
+      : selectedBackendIsSqlite
+        ? (parseResult?.sourceQuery ?? "")
+        : (parseResult?.apocQuery ?? "");
   const activeRewrite = runResult?.rewrite ?? parsedRewrite;
   const sqliteSql =
     selectedBackendIsSqlite && parseResult?.kind === "row-window"
       ? (runResult?.sqliteSql ?? parseResult.sqliteSql)
       : undefined;
-  const rewriteTitle = sqliteUnsupportedPath
-    ? "Unsupported Backend"
-    : selectedBackendIsSqlite
-      ? "Neo4j Source Query"
-      : "APOC Rewrite";
-  const diagnostics = sqliteUnsupportedPath
-    ? ["Path-element windows are supported by the APOC backend only."]
-    : (parseResult?.diagnostics ?? []);
+  const rewriteTitle = cypherUnsupported ? "Unsupported Cypher Rewrite"
+    : backendId === "cypher" ? "Cypher Rewrite"
+      : sqliteUnsupportedPath ? "Unsupported Backend"
+        : selectedBackendIsSqlite ? "Neo4j Source Query" : "APOC Rewrite";
+  const diagnostics = cypherUnsupported
+    ? (parseResult?.cypherDiagnostics ?? [])
+    : sqliteUnsupportedPath
+      ? ["Path-element windows require the APOC or Cypher backend."]
+      : (parseResult?.diagnostics ?? []);
   const canRun =
     (parseResult?.kind === "row-window" || parseResult?.kind === "path-window") &&
     !isRunning &&
     backendSupport.includes(backendId) &&
-    !sqliteUnsupportedPath;
+    !sqliteUnsupportedPath &&
+    !cypherUnsupported;
 
   const selectExample = useCallback(
     (exampleId: string) => {
@@ -349,7 +349,7 @@ export function App() {
           sqliteSql={sqliteSql}
           diagnostics={diagnostics}
           parseKind={parseResult?.kind}
-          showDiagnostics={sqliteUnsupportedPath}
+          showDiagnostics={sqliteUnsupportedPath || cypherUnsupported}
         />
       </section>
       <GuidedTour

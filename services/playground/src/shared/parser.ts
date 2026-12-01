@@ -1,3 +1,4 @@
+import { withCypherRewrite } from "./cypherRewrite";
 import { buildPathWindowArtifacts, buildRowWindowArtifacts, normalizeExpression } from "./rewrite";
 import type {
   FrameBoundary,
@@ -76,7 +77,7 @@ export function parseWindowQuery(query: string, options: ParseWindowQueryOptions
 
   if (window.path) {
     try {
-      return buildPathWindowArtifacts({
+      return withCypherRewrite(buildPathWindowArtifacts({
         originalQuery,
         clause,
         preamble,
@@ -89,13 +90,13 @@ export function parseWindowQuery(query: string, options: ParseWindowQueryOptions
         elementKind: window.path.elementKind,
         elementAlias: window.path.elementAlias,
         includePartitionId: options.includePartitionId === true
-      });
+      }));
     } catch (error) {
       throw new PlaygroundParseError(error instanceof Error ? error.message : "Path-window rewrite failed.");
     }
   }
 
-  return buildRowWindowArtifacts({
+  return withCypherRewrite(buildRowWindowArtifacts({
     originalQuery,
     clause,
     preamble,
@@ -105,7 +106,7 @@ export function parseWindowQuery(query: string, options: ParseWindowQueryOptions
     finalOrderBy,
     finalOrderByItems,
     includePartitionId: options.includePartitionId === true
-  });
+  }));
 }
 
 function rejectMutatingClauses(query: string) {
@@ -162,12 +163,12 @@ function parseProjection(source: string): ProjectionAst {
 
 function parseWindowExpression(expression: string, alias: string): WindowExpressionAst {
   const trimmed = expression.trim();
-  const pathAggregateMatch = trimmed.match(
-    /^sum\s*\(([\s\S]+)\)\s+OVER\s+PATH\s+([A-Za-z_][A-Za-z0-9_]*)\s+(EDGES|NODES)\s+AS\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([\s\S]*)\)$/i
+  const pathMatch = trimmed.match(
+    /^(sum|rank|row_number)\s*\(([\s\S]*?)\)\s+OVER\s+(?:(EDGES|NODES)\s+([A-Za-z_][A-Za-z0-9_]*)\s+ALONG\s+PATH\s+([A-Za-z_][A-Za-z0-9_]*)|PATH\s+([A-Za-z_][A-Za-z0-9_]*)\s+(EDGES|NODES)\s+AS\s+([A-Za-z_][A-Za-z0-9_]*))\s*\(([\s\S]*)\)$/i
   );
-  const pathRankingMatch = trimmed.match(
-    /^(rank|row_number)\s*\(\s*\)\s+OVER\s+PATH\s+([A-Za-z_][A-Za-z0-9_]*)\s+(EDGES|NODES)\s+AS\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([\s\S]*)\)$/i
-  );
+  if (/\bOVER\s+STEPS\b/i.test(trimmed)) {
+    throw new PlaygroundParseError("The demo supports EDGES and NODES; STEPS is not implemented.");
+  }
   const aggregateMatch = trimmed.match(/^sum\s*\(([\s\S]+)\)\s+OVER\s*\(([\s\S]*)\)$/i);
   const rankingMatch = trimmed.match(/^(rank|row_number)\s*\(\s*\)\s+OVER\s*\(([\s\S]*)\)$/i);
 
@@ -176,22 +177,17 @@ function parseWindowExpression(expression: string, alias: string): WindowExpress
   let overBody: string;
   let path: WindowExpressionAst["path"];
 
-  if (pathAggregateMatch) {
-    functionName = "sum";
-    inputExpression = pathAggregateMatch[1].trim();
-    overBody = pathAggregateMatch[5].trim();
+  if (pathMatch) {
+    functionName = pathMatch[1].toLowerCase() as WindowFunctionName;
+    inputExpression = pathMatch[2].trim() || undefined;
+    if ((functionName === "sum") !== Boolean(inputExpression)) {
+      throw new PlaygroundParseError("sum requires one argument; ranking functions take no arguments.");
+    }
+    overBody = pathMatch[9].trim();
     path = {
-      pathVariable: pathAggregateMatch[2],
-      elementKind: pathAggregateMatch[3].toUpperCase() as "EDGES" | "NODES",
-      elementAlias: pathAggregateMatch[4]
-    };
-  } else if (pathRankingMatch) {
-    functionName = pathRankingMatch[1].toLowerCase() as WindowFunctionName;
-    overBody = pathRankingMatch[5].trim();
-    path = {
-      pathVariable: pathRankingMatch[2],
-      elementKind: pathRankingMatch[3].toUpperCase() as "EDGES" | "NODES",
-      elementAlias: pathRankingMatch[4]
+      pathVariable: pathMatch[5] ?? pathMatch[6],
+      elementKind: (pathMatch[3] ?? pathMatch[7]).toUpperCase() as "EDGES" | "NODES",
+      elementAlias: pathMatch[4] ?? pathMatch[8]
     };
   } else if (aggregateMatch) {
     functionName = "sum";
@@ -203,7 +199,7 @@ function parseWindowExpression(expression: string, alias: string): WindowExpress
   } else {
     throw new PlaygroundParseError(
       `Unsupported window expression '${trimmed}'.`,
-      ["Supported functions are rank(), row_number(), and sum(expr) with OVER (...) or OVER PATH ... (...)."]
+      ["Supported functions are rank(), row_number(), and sum(expr) with OVER (...) or OVER EDGES e / NODES n ALONG PATH p (...)."]
     );
   }
 

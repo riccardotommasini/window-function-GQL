@@ -204,6 +204,7 @@ function buildPathColumnPlan(input: PathWindowArtifactInput): PathColumnPlan {
   const pathExpressionToAlias = new Map<string, string>();
   const pathProjectKeyToAlias = new Map<string, string>();
   let positionAlias = "";
+  let sourceAlias: string | undefined;
 
   const reserveSourceProjection = (projection: ProjectionAst) => {
     sourceProjections.push(projection);
@@ -309,6 +310,14 @@ function buildPathColumnPlan(input: PathWindowArtifactInput): PathColumnPlan {
   };
 
   const resolveExpandedColumn = (expression: string, role: HiddenColumn["role"]) => {
+    if (/^matchnum\s*\(/i.test(expression.trim())) {
+      const match = expression.trim().match(/^matchnum\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)$/i);
+      if (role !== "partition" || match?.[1] !== input.elementAlias) {
+        throw new Error("matchnum(element) is allowed only as a whole partition key for the current occurrence alias.");
+      }
+      sourceAlias ??= uniqueAlias("__gw_source");
+      return sourceAlias;
+    }
     const pathReference = parsePathReference(expression, input.elementAlias);
     if (pathReference?.kind === "position") {
       return positionAlias;
@@ -363,6 +372,7 @@ function buildPathColumnPlan(input: PathWindowArtifactInput): PathColumnPlan {
       elements: input.elementKind,
       elementAlias: input.elementAlias,
       positionAlias,
+      ...(sourceAlias ? { sourceAlias } : {}),
       project: dedupeProjects(project)
     },
     spec
@@ -556,6 +566,7 @@ function pathSpecToCypherLiteral(pathSpec: PathSpecLiteral): string {
     `elements: ${quoteCypherString(pathSpec.elements)}`,
     `elementAlias: ${quoteCypherString(pathSpec.elementAlias)}`,
     `positionAlias: ${quoteCypherString(pathSpec.positionAlias)}`,
+    ...(pathSpec.sourceAlias ? [`sourceAlias: ${quoteCypherString(pathSpec.sourceAlias)}`] : []),
     `project: ${listLiteral(
       pathSpec.project.map((projection) =>
         mapLiteral([

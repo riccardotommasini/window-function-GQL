@@ -39,14 +39,14 @@ export const TOUR_STEPS: TourStep[] = [
   {
     title: "Path-element windows",
     body:
-      "OVER PATH switches the domain from rows containing a path to ordered node or edge occurrences inside that path, so frames can move along the path itself.",
-    syntax: "sum(e.amount) OVER PATH p EDGES AS e (...)",
+      "OVER EDGES e ALONG PATH p switches the domain from rows containing a path to ordered node or edge occurrences inside that path, so frames can move along the path itself.",
+    syntax: "sum(e.amount) OVER EDGES e ALONG PATH p (...)",
     targetClass: "tour-step-editor"
   },
   {
     title: "Rewrite, then execute",
     body:
-      "The APOC backend shows the procedure call used today. Neo4j + SQLite runs a reference row-window translation where the selected syntax is supported.",
+      "Cypher shows and executes a rewrite using lists and reductions. APOC uses the custom window procedures. Neo4j + SQLite runs a reference row-window translation.",
     targetClass: "tour-step-rewrite"
   },
   {

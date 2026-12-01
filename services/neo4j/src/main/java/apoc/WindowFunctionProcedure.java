@@ -193,6 +193,9 @@ public class WindowFunctionProcedure {
                 LinkedHashMap<String, Object> expandedRow = new LinkedHashMap<>(sourceRow);
                 expandedRow.put(pathSpec.elementAlias, element);
                 expandedRow.put(pathSpec.positionAlias, position++);
+                if (pathSpec.sourceAlias != null) {
+                    expandedRow.put(pathSpec.sourceAlias, (long) rowIndex);
+                }
                 for (PathProjection projection : pathSpec.projections) {
                     expandedRow.put(projection.alias, projectedProperty(element, projection.property));
                 }
@@ -375,12 +378,18 @@ public class WindowFunctionProcedure {
         int currentGroupIndex = context.groupIndexFor(currentIndex);
         int targetGroupIndex = switch (boundary.type) {
             case UNBOUNDED_PRECEDING -> 0;
-            case PRECEDING -> Math.max(0, currentGroupIndex - boundary.integerOffset("GROUPS"));
+            case PRECEDING -> currentGroupIndex - boundary.integerOffset("GROUPS");
             case CURRENT_ROW -> currentGroupIndex;
-            case FOLLOWING -> Math.min(context.peerGroups.size() - 1, currentGroupIndex + boundary.integerOffset("GROUPS"));
+            case FOLLOWING -> currentGroupIndex + boundary.integerOffset("GROUPS");
             case UNBOUNDED_FOLLOWING -> context.peerGroups.size() - 1;
         };
 
+        // Clip the frame as an interval, not each group index independently:
+        // a start past the last group or an end before the first is empty.
+        if (targetGroupIndex < 0) return role == BoundaryRole.START ? 0 : -1;
+        if (targetGroupIndex >= context.peerGroups.size()) {
+            return role == BoundaryRole.START ? context.orderedRows.size() : context.orderedRows.size() - 1;
+        }
         PeerGroup targetGroup = context.peerGroups.get(targetGroupIndex);
         return role == BoundaryRole.START ? targetGroup.startIndex : targetGroup.endIndex;
     }
@@ -647,6 +656,7 @@ public class WindowFunctionProcedure {
             PathElements elements,
             String elementAlias,
             String positionAlias,
+            String sourceAlias,
             List<PathProjection> projections) {
 
         private static PathSpec from(Map<String, Object> pathSpec) {
@@ -659,6 +669,7 @@ public class WindowFunctionProcedure {
                     PathElements.from(pathSpec.get("elements")),
                     requiredPathString(pathSpec, "elementAlias"),
                     requiredPathString(pathSpec, "positionAlias"),
+                    pathSpec.containsKey("sourceAlias") ? requiredPathString(pathSpec, "sourceAlias") : null,
                     pathProjections(pathSpec.get("project")));
             parsed.validateUniqueAliases();
             return parsed;
@@ -711,6 +722,9 @@ public class WindowFunctionProcedure {
             List<String> aliases = new ArrayList<>(2 + projections.size());
             aliases.add(elementAlias);
             aliases.add(positionAlias);
+            if (sourceAlias != null) {
+                aliases.add(sourceAlias);
+            }
             for (PathProjection projection : projections) {
                 aliases.add(projection.alias);
             }

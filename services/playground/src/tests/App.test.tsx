@@ -12,7 +12,7 @@ const baseExamples: PlaygroundExample[] = [
     title: "Rank by source account node",
     databaseId: "gwl-demo/accounts-transfers",
     description: "Partitions transfer rows by source account.",
-    supportedBackends: ["apoc", "neo4j-sqlite"],
+    supportedBackends: ["apoc", "neo4j-sqlite", "cypher"],
     tags: ["rank"],
     query: `MATCH (a:Account)-[t:TRANSFER]->(b:Account)
 RETURN a.name AS source,
@@ -24,7 +24,7 @@ ORDER BY source`
     title: "ROWS moving sum",
     databaseId: "gwl-demo/frame-rows",
     description: "Uses tuple offsets over a small frame table.",
-    supportedBackends: ["apoc", "neo4j-sqlite"],
+    supportedBackends: ["apoc", "neo4j-sqlite", "cypher"],
     tags: ["sum", "ROWS"],
     query: `MATCH (f:FrameRow)
 RETURN f.name AS name,
@@ -39,11 +39,11 @@ ORDER BY name`
     title: "Path-element cumulative edges",
     databaseId: "gwl-demo/path-elements",
     description: "Expands each transfer path into edge bindings.",
-    supportedBackends: ["apoc"],
-    tags: ["OVER PATH"],
+    supportedBackends: ["apoc", "cypher"],
+    tags: ["ALONG PATH"],
     query: `MATCH p = (s:Account)-[:TRANSFER*1..4]->(t:Account)
 RETURN position(e) AS position,
-       sum(e.amount) OVER PATH p EDGES AS e (
+       sum(e.amount) OVER EDGES e ALONG PATH p (
          PARTITION BY p
          ORDER BY position(e)
          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
@@ -68,6 +68,7 @@ describe("App", () => {
         if (url.endsWith("/api/backends")) {
           return jsonResponse({
             backends: [
+              { id: "cypher", label: "Cypher", description: "Plain Cypher backend" },
               { id: "apoc", label: "APOC", description: "APOC backend" },
               { id: "neo4j-sqlite", label: "Neo4j + SQLite", description: "SQLite backend" }
             ]
@@ -76,11 +77,13 @@ describe("App", () => {
         if (url.endsWith("/api/parse")) {
           const body = JSON.parse(String(init?.body));
           const includePartitionId = body.includePartitionId === true;
-          if (String(body.query).includes("OVER PATH")) {
+          if (String(body.query).includes("ALONG PATH")) {
             return jsonResponse({
               parse: {
                 kind: "path-window",
                 apocQuery: annotatedPathApoc(includePartitionId),
+                cypherQuery: "UNWIND relationships(p) AS edge RETURN edge",
+                cypherDiagnostics: [],
                 diagnostics: []
               }
             });
@@ -90,6 +93,8 @@ describe("App", () => {
               kind: "row-window",
               sourceQuery: "MATCH (a:Account) RETURN a.name AS source",
               apocQuery: annotatedRowApoc(includePartitionId),
+              cypherQuery: "WITH collect(row) AS rows RETURN rows",
+              cypherDiagnostics: [],
               sqliteSql: "SELECT ...",
               diagnostics: []
             }
@@ -131,6 +136,18 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
+  test("shows a plain Cypher rewrite and keeps procedure flags disabled", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("button", { name: "Cypher" });
+    await user.click(screen.getByRole("button", { name: "Cypher" }));
+    await waitFor(() => expectCodeBlockContaining("WITH collect(row) AS rows RETURN rows"));
+    expect(screen.getByRole("heading", { name: "Cypher Rewrite" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    expect(queryCodeBlockContaining("CALL apoc.window.runRows(")).toBeNull();
+  });
+
   test("shows the guided tour for first-time users and persists dismissal", async () => {
     const user = userEvent.setup();
     window.localStorage.removeItem(tourStorageKey);
@@ -169,7 +186,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
 
     expect(screen.getByRole("dialog", { name: "Path-element windows" })).toBeInTheDocument();
-    expect(screen.getByText("sum(e.amount) OVER PATH p EDGES AS e (...)")).toBeInTheDocument();
+    expect(screen.getByText("sum(e.amount) OVER EDGES e ALONG PATH p (...)")).toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Close guided tour"));
 
@@ -278,7 +295,7 @@ describe("App", () => {
     fireEvent.change(editor, { target: { value: pathExample?.query ?? "" } });
 
     expect(await screen.findByRole("heading", { name: "Unsupported Backend" })).toBeInTheDocument();
-    expect(screen.getByText("Path-element windows are supported by the APOC backend only.")).toBeInTheDocument();
+    expect(screen.getByText("Path-element windows require the APOC or Cypher backend.")).toBeInTheDocument();
     expect(queryCodeBlockContaining("CALL apoc.window.runPathRows(")).toBeNull();
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
   });
@@ -326,7 +343,7 @@ describe("App", () => {
     const select = await screen.findByLabelText("Query example");
     await user.selectOptions(select, "path-element-edges");
 
-    expect(screen.getByDisplayValue(/OVER PATH p EDGES AS e/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(/OVER EDGES e ALONG PATH p/)).toBeInTheDocument();
     await waitFor(() => expectCodeBlockContaining("CALL apoc.window.runPathRows("));
     expectCodeBlockContaining("pathSpec: path expansion parameters");
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();

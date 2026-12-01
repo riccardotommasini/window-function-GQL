@@ -26,7 +26,7 @@ function TimingCard({ label, value }: { label: string; value: string }) {
 }
 
 function measurementLabel(measurement: ExecutionTiming["measurement"]) {
-  return measurement === "estimated-apoc" ? "APOC estimate" : "SQLite measured";
+  return measurement === "estimated-apoc" ? "APOC estimate" : measurement === "estimated-cypher" ? "Cypher estimate" : "SQLite measured";
 }
 
 function formatMs(value: number) {

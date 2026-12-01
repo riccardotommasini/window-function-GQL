@@ -10,7 +10,8 @@
     "start": "tsx src/server/index.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test:cypher": "node --import tsx scripts/check-cypher.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

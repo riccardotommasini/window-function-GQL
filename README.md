@@ -42,6 +42,76 @@ docs/          Planning notes and supporting documentation
 
 The root folder keeps repository-level files only: README, license, Docker Compose, Netlify config, ignore rules, and CI config.
 
+## Path syntax and plain Cypher rewrites
+
+The playground accepts `OVER EDGES e ALONG PATH p (...)` and
+`OVER NODES n ALONG PATH p (...)`. The previous `OVER PATH p EDGES AS e`
+form remains accepted for saved queries. `STEPS` is not implemented by this demo.
+
+Select **Cypher** to inspect and execute a rewrite using ordinary Cypher
+collections, path lists, and reductions, without custom procedures. The catalog
+includes binding windows for direct owners and suppliers, plus edge and node
+path windows. The graph-pattern preamble still uses Cypher syntax; this is a
+window-extension demo, not a full ISO GQL parser.
+
+The Cypher backend supports the demo's `sum`, `rank`, and `row_number`, with
+`ROWS`, `GROUPS`, and `RANGE` frames and their exclusions. Offset `RANGE` frames
+require one scalar order key and numeric or nonnegative ISO duration literals.
+Unsupported translations display a reason and cannot be run with this backend.
+As in the procedure backend, null order keys sort first in ascending order and
+last in descending order; empty/all-null sum frames return null. Positional ties
+use input occurrence order, while ranking peers use only the declared order keys.
+Partitions are materialized and scanned repeatedly, so this is a reference
+translation, not an optimized execution strategy.
+
+`PARTITION BY matchnum(e)` or `matchnum(n)` separates incoming copies of the same
+path. It is private metadata permitted only as a whole partition key. In
+contrast, `PARTITION BY p` deliberately combines equal path values. The procedure
+path specification now accepts an optional `sourceAlias` naming the generated
+source-occurrence column; the playground keeps that column out of its results.
+Existing procedure callers that omit this option retain their previous behavior.
+
+Run the frontend/API checks and executable rewrite comparisons with Java 21:
+
+```shell
+cd services/playground
+npm test
+npm run build
+npm run test:cypher
+```
+
+The last command generates queries from the current parser and executes both
+the plain Cypher and procedure translations in an isolated embedded Neo4j
+database. It checks catalog examples, duplicate bindings, nulls, ties, frame
+boundaries and exclusions, and zero-length edge/node paths. It requires no
+Docker daemon or running database. Rebuild the procedure JAR or Docker images
+before using the updated `matchnum` examples against an existing deployment.
+
+## Design Notes
+
+- [Graph analytics and window-function expressivity](docs/ANALYTICS_EXPRESSIVITY.md) explains which analytics were already expressible with graph matching and aggregation, what window functions add, and why iterative algorithms still need an outer control mechanism.
+- [Bloomberg use cases for path windows](docs/BLOOMBERG_USE_CASES.md) develops sanctions exposure, supply-chain failure risk, and transport-delay propagation, with sample data, GQL-like queries, and a distinction between current support and proposed extensions.
+
+## Run the Bloomberg Playground Examples
+
+Start or rebuild the local services:
+
+```shell
+docker compose up -d --build
+```
+
+Open the [playground](http://localhost:5174), click **Reload**, and select one of
+the four **Bloomberg:** queries: ownership exposure, revenue exposure,
+supply-chain exposure over time, or transport delay accumulation. They support
+the **APOC** and **Cypher** backends. Ownership, revenue, and supply-chain results return logarithms;
+the example descriptions explain how to convert them to exposure values.
+
+Neo4j startup automatically loads the repeatable sample data in
+[03-bloomberg-data.cypher](services/neo4j/examples/03-bloomberg-data.cypher).
+For an existing external Neo4j instance, execute that file once with Cypher Shell
+or Neo4j Browser before running the queries. Reloading the catalog updates
+queries only; it does not load database data.
+
 ## Build
 
 ```shell
@@ -265,7 +335,7 @@ ORDER BY row.source, row.target;
 
 ## PATH-Element Windows
 
-Use `apoc.window.runPathRows` when you want `OVER PATH p EDGES AS e`-style behavior. This example expands transfer relationships and computes a cumulative amount within each path.
+Use `apoc.window.runPathRows` when you want `OVER EDGES e ALONG PATH p`-style behavior. This example expands transfer relationships and computes a cumulative amount within each path.
 
 ```cypher
 MATCH p = (s:Account)-[:TRANSFER*1..4]->(t:Account)
